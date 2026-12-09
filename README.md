@@ -8,7 +8,8 @@ Procession is the component that decides which regions, notes, automation and la
 audio, and is part of **Signals & Sorcery**, an ecosystem of Rust audio components for building high-performance
 audio applications and DAWs.
 
-**Status: Planned: no code yet. This repository holds the design.**
+**Status: In progress. The engine, [`procession`](crates/procession), is here: regions, notes, automation, loops,
+seeks, tempo changes and quantised launches. Follow rules for what plays after a clip are planned.**
 
 **Documentation:** [signalsandsorcery.com/components/procession-timeline-engine](https://signalsandsorcery.com/components/procession-timeline-engine/) · [all twelve components](https://signalsandsorcery.com/components/) · [for agents](https://signalsandsorcery.com/#for-agents) · [llms.txt](https://signalsandsorcery.com/llms.txt)
 
@@ -31,24 +32,101 @@ Its input is a **compact playback description**: regions, notes, curves and laun
 full project, so a simple stem player, a game's music system or a sequencer can use Procession without any session
 model at all.
 
-## How it will be used
+## What exists now
+
+- **Exact timing.** Every event carries its output frame, computed from absolute positions, so nothing drifts. A
+  tempo change inside a block moves every later event to the frame.
+- **Compiled ahead, played on time.** A control thread compiles events up to a horizon ahead of the audio thread. An
+  edit is spliced in about 10 ms ahead, with a generation counter, so a retraction is never ambiguous.
+- **Notes, regions and automation.** Notes are cut at region ends and loop wraps and never start part-way through.
+  Automation is sent as ramps (step, linear or exponential), only where something changes.
+- **Chase.** A seek reports the notes, regions and parameters held at the new position, flagged, and chase always
+  equals what playback would have played.
+- **Quantised launches** on the next beat, bar or `n` bars, counted from the last meter change.
+- **Musical time from [Orrery](https://github.com/shiehn/orrery-musical-time).** The sequencer reads a `TimeMap`
+  trait. It is implemented for `orrery_time::TempoMap`, and by `TestMap` for tests.
+- **An optional audio-side `Player`** that takes the events through a byte queue and calls back with each event's
+  offset in the block.
+- **Fast:** a dense second of 200,000 events compiles in about 13 ms on an Intel Core i7-7700.
+
+## How to use it
+
+```sh
+cargo add procession --git https://github.com/shiehn/procession-timeline-engine
+```
+
+`cargo run -p procession --example basic` plays eight notes over four beats:
 
 ```rust
-// Illustrative sketch: planned, not final.
-use procession::{Playback, Region, Conductor, LaunchQuantum, BlockEvents};
+//! Plays eight notes over four beats and prints each event with its block offset.
+use std::sync::Arc;
 
-let mut play = Playback::new(tempo_map, 48_000.0);
-play.add_region(Region::audio(source_id, Bars(1)..Bars(9)).fade_in_ms(5.0));
-play.add_notes(track_id, notes);
-play.add_curve(param_id, volume_curve);
+use orrery_time::{MeterChange, TempoChange, TempoMap};
+use procession::{
+    Caps, Config, Lane, LaneId, LaneKind, Note, NoteId, PPQ, Plan, Player, PlayerCaps, Region,
+    RegionId, Sequencer, Source, Timeline, Window,
+};
 
-let mut conductor = Conductor::new(LaunchQuantum::Bar);
-conductor.launch_scene(scene_b);                   // lands on the next bar
-
-// Per block (allocation-free once prepared):
-let events: BlockEvents = play.block(position, 256, &mut conductor);
-for e in events.iter() {
-    // start a voice at e.offset, set a parameter at e.offset, stop a note at e.offset ...
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let notes = (0..8u32)
+        .map(|i| {
+            Note::new(
+                NoteId(i),
+                i64::from(i) * PPQ / 2,
+                PPQ / 4,
+                60 + i as u8,
+                40_000,
+            )
+        })
+        .collect();
+    let source = Source::Notes {
+        notes,
+        len: 4 * PPQ,
+        window: Window::at(0),
+    };
+    let region = Region::new(RegionId(1), 0, 4 * PPQ, source);
+    let lane = Lane::new(LaneId(1), LaneKind::Notes).with_region(region);
+    let timeline = Timeline {
+        lanes: vec![lane],
+        ..Timeline::default()
+    };
+    let config = Config::defaults(48_000, 256, Caps::fitting(&timeline));
+    // 120 bpm in 4/4, from `orrery-time`.
+    let map = TempoMap::new(
+        48_000,
+        &[TempoChange::new(0, 120_000)],
+        &[MeterChange::new(0, 4, 4)],
+    )?;
+    let mut seq = Sequencer::new(config, Arc::new(map))?;
+    seq.set_timeline(&timeline, 0)?;
+    seq.play(0)?;
+    let caps = PlayerCaps {
+        queued_events: 1024,
+        held_notes: 64,
+        lanes: 4,
+    };
+    let mut player = Player::new(caps);
+    let mut plan = Plan::with_capacity(256);
+    let mut now = 0;
+    while now < 2 * 48_000 {
+        // Control thread: compile ahead and hand the events over.
+        loop {
+            plan.clear();
+            let compiled = seq.compile(seq.horizon(now), &mut plan)?;
+            for e in plan.events() {
+                player.push(*e)?;
+            }
+            if compiled.complete {
+                break;
+            }
+        }
+        // Audio thread: one block.
+        player.render(now, 256, &mut |offset, e| {
+            println!("{:>6} +{offset:<3} {:?}", e.frame, e.body)
+        });
+        now += 256;
+    }
+    Ok(())
 }
 ```
 
@@ -56,14 +134,14 @@ for e in events.iter() {
 
 - **Sample-accurate.** Every event carries an offset inside its block. Edge cases (a region starting on the last
   sample, a loop of one block, a tempo change mid-block) are tested.
-- **Realtime safety.** The per-block query never allocates or locks. Changes to the description are prepared on a
-  control thread and handed over through [Runecraft](https://github.com/shiehn/runecraft-audio-core)'s handoffs.
+- **Realtime safety.** The audio side never allocates or locks: the `Player` only reads events it was handed. The
+  timeline is compiled on a control thread, into memory allocated once when the sequencer is made.
 - **Deterministic.** The same description and the same positions give the same events, live or offline.
 - **Small input.** It takes a playback description, not a whole project, so it is useful without anything above it.
 - **No global state.** A playback is a value; run as many as you have transports.
 - **Headless.** No user interface and no devices.
-- **Platforms.** Pure Rust: macOS, Windows and Linux. WebAssembly is a natural fit for web and mobile players and is
-  a planned exploration.
+- **Platforms.** Pure Rust with no unsafe code and one dependency (Orrery): macOS, Windows, Linux, the web
+  (WebAssembly, compiling in a Worker or from the audio worklet) and mobile.
 
 ## How it fits
 
@@ -100,7 +178,7 @@ replaced by another crate or by your own code.
 | [Cantrips](https://signalsandsorcery.com/components/cantrips-audio-dsp/) | [cantrips-audio-dsp](https://github.com/shiehn/cantrips-audio-dsp) | Built-in mixer DSP: sampler, fader, pan, meters, compressor | Planned |
 | [Scriptorium](https://signalsandsorcery.com/components/scriptorium-audio-media/) | [scriptorium-audio-media](https://github.com/shiehn/scriptorium-audio-media) | Decode and encode, a sample store, streaming voices, crash-safe recording | Planned |
 | [Tapestry](https://signalsandsorcery.com/components/tapestry-session-model/) | [tapestry-session-model](https://github.com/shiehn/tapestry-session-model) | Tracks, clips, lanes and scenes; edits with undo; a crash-safe project store | Planned |
-| [Procession](https://signalsandsorcery.com/components/procession-timeline-engine/) | [procession-timeline-engine](https://github.com/shiehn/procession-timeline-engine) | What plays in each block: regions, notes, automation, launches | Planned |
+| [Procession](https://signalsandsorcery.com/components/procession-timeline-engine/) | [procession-timeline-engine](https://github.com/shiehn/procession-timeline-engine) | What plays in each block: regions, notes, automation, launches | In progress: the engine is here |
 | [Grimoire](https://signalsandsorcery.com/components/grimoire-daw-engine/) | [grimoire-daw-engine](https://github.com/shiehn/grimoire-daw-engine) | The assembled engine and its headless JSON-RPC protocol | Planned |
 | [Familiar](https://signalsandsorcery.com/components/familiar-plugin-sdk/) | [familiar-plugin-sdk](https://github.com/shiehn/familiar-plugin-sdk) | An SDK for plugins and panels that extend a Signals & Sorcery engine | Planned |
 | [Glyphwork](https://signalsandsorcery.com/components/glyphwork-audio-ui/) | [glyphwork-audio-ui](https://github.com/shiehn/glyphwork-audio-ui) | Audio UI widgets: meters, knobs, faders, waveforms | Planned |

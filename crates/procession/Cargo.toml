@@ -1,0 +1,13 @@
+[package]
+name = "procession"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Compiles a timeline and a transport into exactly-timed events for an audio engine."
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The tempo and meter map (`TimeMap` is implemented for `orrery_time::TempoMap`).
+orrery-time = { git = "https://github.com/shiehn/orrery-musical-time.git", rev = "bcb4a387671c3c01b27d247794dd94d3bcda75eb" }
