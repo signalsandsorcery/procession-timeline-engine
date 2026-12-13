@@ -13,6 +13,9 @@ seeks, tempo changes and quantised launches. Follow rules for what plays after a
 
 **Documentation:** [signalsandsorcery.com/components/procession-timeline-engine](https://signalsandsorcery.com/components/procession-timeline-engine/) · [all twelve components](https://signalsandsorcery.com/components/) · [for agents](https://signalsandsorcery.com/#for-agents) · [llms.txt](https://signalsandsorcery.com/llms.txt)
 
+[Grimoire](https://github.com/signalsandsorcery/grimoire-daw-engine) is the GitHub entry point for the
+ecosystem. [Studio](https://github.com/signalsandsorcery/studio) is the desktop DAW.
+
 ## What it does
 
 Between "the project says this clip starts at bar 9" and "the sampler starts this voice at frame 37 of this block"
@@ -43,7 +46,7 @@ model at all.
 - **Chase.** A seek reports the notes, regions and parameters held at the new position, flagged, and chase always
   equals what playback would have played.
 - **Quantised launches** on the next beat, bar or `n` bars, counted from the last meter change.
-- **Musical time from [Orrery](https://github.com/shiehn/orrery-musical-time).** The sequencer reads a `TimeMap`
+- **Musical time from [Orrery](https://github.com/signalsandsorcery/orrery-musical-time).** The sequencer reads a `TimeMap`
   trait. It is implemented for `orrery_time::TempoMap`, and by `TestMap` for tests.
 - **An optional audio-side `Player`** that takes the events through a byte queue and calls back with each event's
   offset in the block.
@@ -52,7 +55,7 @@ model at all.
 ## How to use it
 
 ```sh
-cargo add procession --git https://github.com/shiehn/procession-timeline-engine
+cargo add procession --git https://github.com/signalsandsorcery/procession-timeline-engine
 ```
 
 `cargo run -p procession --example basic` plays eight notes over four beats:
@@ -140,18 +143,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - **Small input.** It takes a playback description, not a whole project, so it is useful without anything above it.
 - **No global state.** A playback is a value; run as many as you have transports.
 - **Headless.** No user interface and no devices.
-- **Platforms.** Pure Rust with no unsafe code and one dependency (Orrery): macOS, Windows, Linux, the web
-  (WebAssembly, compiling in a Worker or from the audio worklet) and mobile.
+- **Platforms.** CI is configured to test the pure Rust engine on macOS, Windows and Linux and cross-build
+  the library for WebAssembly, Android and iOS.
 
 ## How it fits
 
 Procession is in the "musical structure" row of Signals & Sorcery, beside
-[Tapestry](https://github.com/shiehn/tapestry-session-model). It depends on
-[Orrery](https://github.com/shiehn/orrery-musical-time) for tempo maps and transports and on
-[Runecraft](https://github.com/shiehn/runecraft-audio-core). Its events drive the players in
-[Leyline](https://github.com/shiehn/leyline-audio-graph)'s graph and the sources in
-[Scriptorium](https://github.com/shiehn/scriptorium-audio-media). Above it,
-[Grimoire](https://github.com/shiehn/grimoire-daw-engine) builds the playback description from a Tapestry project
+[Tapestry](https://github.com/signalsandsorcery/tapestry-session-model). It depends on
+[Orrery](https://github.com/signalsandsorcery/orrery-musical-time) for tempo maps and transports and on
+[Runecraft](https://github.com/signalsandsorcery/runecraft-audio-core). Its events drive the players in
+[Leyline](https://github.com/signalsandsorcery/leyline-audio-graph)'s graph and the sources in
+[Scriptorium](https://github.com/signalsandsorcery/scriptorium-audio-media). Above it,
+[Grimoire](https://github.com/signalsandsorcery/grimoire-daw-engine) builds the playback description from a Tapestry project
 and runs one playback per transport. Tapestry and Procession don't depend on each other.
 
 What Procession deliberately doesn't do:
@@ -168,20 +171,20 @@ make a complete engine for audio applications and DAWs. Components meet at small
 data types, a wire protocol and documented file formats), never at each other's internals, so any one of them can be
 replaced by another crate or by your own code.
 
-| Component | Repository | Role | Status |
-|---|---|---|---|
-| [Runecraft](https://signalsandsorcery.com/components/runecraft-audio-core/) | [runecraft-audio-core](https://github.com/shiehn/runecraft-audio-core) | Shared contracts, realtime safety, process isolation and realtime-safe logging: the floor every other component stands on | Available (0.4, macOS) |
-| [Orrery](https://signalsandsorcery.com/components/orrery-musical-time/) | [orrery-musical-time](https://github.com/shiehn/orrery-musical-time) | Tempo and meter, transports, bar, beat and sample maths, timed MIDI | Available (0.4, macOS) |
-| [Summoner](https://signalsandsorcery.com/components/summoner-plugin-host/) | [summoner-plugin-host](https://github.com/shiehn/summoner-plugin-host) | Out-of-process VST3 and Audio Unit plugin hosting with crash isolation | Available (0.4, macOS) |
-| [Aethergate](https://signalsandsorcery.com/components/aethergate-audio-platform/) | [aethergate-audio-platform](https://github.com/shiehn/aethergate-audio-platform) | Audio devices (cpal, CoreAudio, a fake device for tests) and shared-memory meters | Planned |
-| [Leyline](https://signalsandsorcery.com/components/leyline-audio-graph/) | [leyline-audio-graph](https://github.com/shiehn/leyline-audio-graph) | A realtime audio graph with delay compensation, and a compiler from an edit model to a graph | Planned |
-| [Cantrips](https://signalsandsorcery.com/components/cantrips-audio-dsp/) | [cantrips-audio-dsp](https://github.com/shiehn/cantrips-audio-dsp) | Built-in mixer DSP: sampler, fader, pan, meters, compressor | Planned |
-| [Scriptorium](https://signalsandsorcery.com/components/scriptorium-audio-media/) | [scriptorium-audio-media](https://github.com/shiehn/scriptorium-audio-media) | Decode and encode, a sample store, streaming voices, crash-safe recording | Planned |
-| [Tapestry](https://signalsandsorcery.com/components/tapestry-session-model/) | [tapestry-session-model](https://github.com/shiehn/tapestry-session-model) | Tracks, clips, lanes and scenes; edits with undo; a crash-safe project store | Planned |
-| [Procession](https://signalsandsorcery.com/components/procession-timeline-engine/) | [procession-timeline-engine](https://github.com/shiehn/procession-timeline-engine) | What plays in each block: regions, notes, automation, launches | In progress: the engine is here |
-| [Grimoire](https://signalsandsorcery.com/components/grimoire-daw-engine/) | [grimoire-daw-engine](https://github.com/shiehn/grimoire-daw-engine) | The assembled engine and its headless JSON-RPC protocol | Planned |
-| [Familiar](https://signalsandsorcery.com/components/familiar-plugin-sdk/) | [familiar-plugin-sdk](https://github.com/shiehn/familiar-plugin-sdk) | An SDK for plugins and panels that extend a Signals & Sorcery engine | Planned |
-| [Glyphwork](https://signalsandsorcery.com/components/glyphwork-audio-ui/) | [glyphwork-audio-ui](https://github.com/shiehn/glyphwork-audio-ui) | Audio UI widgets: meters, knobs, faders, waveforms | Planned |
+| Component | Repository | Role |
+|---|---|---|
+| [Runecraft](https://signalsandsorcery.com/components/runecraft-audio-core/) | [runecraft-audio-core](https://github.com/signalsandsorcery/runecraft-audio-core) | Shared contracts, realtime safety, process isolation and realtime-safe logging: the floor every other component stands on |
+| [Orrery](https://signalsandsorcery.com/components/orrery-musical-time/) | [orrery-musical-time](https://github.com/signalsandsorcery/orrery-musical-time) | Tempo and meter, transports, bar, beat and sample maths, timed MIDI |
+| [Summoner](https://signalsandsorcery.com/components/summoner-plugin-host/) | [summoner-plugin-host](https://github.com/signalsandsorcery/summoner-plugin-host) | Out-of-process VST3 and Audio Unit plugin hosting with crash isolation |
+| [Aethergate](https://signalsandsorcery.com/components/aethergate-audio-platform/) | [aethergate-audio-platform](https://github.com/signalsandsorcery/aethergate-audio-platform) | Audio devices (cpal, CoreAudio, a fake device for tests) and shared-memory meters |
+| [Leyline](https://signalsandsorcery.com/components/leyline-audio-graph/) | [leyline-audio-graph](https://github.com/signalsandsorcery/leyline-audio-graph) | A realtime audio graph with delay compensation, and a compiler from an edit model to a graph |
+| [Cantrips](https://signalsandsorcery.com/components/cantrips-audio-dsp/) | [cantrips-audio-dsp](https://github.com/signalsandsorcery/cantrips-audio-dsp) | Built-in mixer DSP: sampler, fader, pan, meters, compressor |
+| [Scriptorium](https://signalsandsorcery.com/components/scriptorium-audio-media/) | [scriptorium-audio-media](https://github.com/signalsandsorcery/scriptorium-audio-media) | Decode and encode, a sample store, streaming voices, crash-safe recording |
+| [Tapestry](https://signalsandsorcery.com/components/tapestry-session-model/) | [tapestry-session-model](https://github.com/signalsandsorcery/tapestry-session-model) | Tracks, clips, lanes and scenes; edits with undo; a crash-safe project store |
+| [Procession](https://signalsandsorcery.com/components/procession-timeline-engine/) | [procession-timeline-engine](https://github.com/signalsandsorcery/procession-timeline-engine) | What plays in each block: regions, notes, automation, launches |
+| [Grimoire](https://signalsandsorcery.com/components/grimoire-daw-engine/) | [grimoire-daw-engine](https://github.com/signalsandsorcery/grimoire-daw-engine) | The assembled engine and its headless JSON-RPC protocol |
+| [Familiar](https://signalsandsorcery.com/components/familiar-plugin-sdk/) | [familiar-plugin-sdk](https://github.com/signalsandsorcery/familiar-plugin-sdk) | An SDK for plugins and panels that extend a Signals & Sorcery engine |
+| [Glyphwork](https://signalsandsorcery.com/components/glyphwork-audio-ui/) | [glyphwork-audio-ui](https://github.com/signalsandsorcery/glyphwork-audio-ui) | Audio UI widgets: meters, knobs, faders, waveforms |
 
 Dependencies point down, never up. A component may depend on components in the rows below it, never on one above
 it, and most need far less than everything below them.
