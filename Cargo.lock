@@ -5,7 +5,8 @@ version = 4
 [[package]]
 name = "orrery-time"
 version = "0.4.0"
-source = "git+https://github.com/shiehn/orrery-musical-time.git?rev=bcb4a387671c3c01b27d247794dd94d3bcda75eb#bcb4a387671c3c01b27d247794dd94d3bcda75eb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "24cfaaa23468b481bff7b0040132e487af51473f7cb91b5470e1032d7656b6e8"
 
 [[package]]
 name = "procession"
