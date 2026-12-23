@@ -70,6 +70,11 @@ pub(crate) struct Launch {
     pub quantise: Quantise,
     /// Where it takes effect, or `None` while it waits for the transport to play.
     pub at: Option<Bound>,
+    /// It takes effect at its elapsed ticks, whatever happens to the playhead. It is a
+    /// follow, and `quantise` is not used.
+    pub pinned: bool,
+    /// A follower waits for it: it is kept until the follower has seen it take effect.
+    pub watched: bool,
     /// Compilation has applied it.
     pub done: bool,
     /// It is part of the sequencer's base state and is kept only for reporting.
@@ -287,6 +292,8 @@ mod tests {
             action: LaunchAction::Stop,
             quantise: Quantise::Immediate,
             at,
+            pinned: false,
+            watched: false,
             done: false,
             folded: false,
         };

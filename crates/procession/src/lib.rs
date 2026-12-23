@@ -109,6 +109,9 @@
 //! - **While stopped.** A launch requested while the transport is stopped does not start
 //!   it. The launch waits and takes effect at the first boundary at or after the position
 //!   where the transport is next started.
+//! - **[`Follower`]** plays what comes after: each clip or scene has a length and a rule, such
+//!   as the next one, any other or stop. A follow lands on the exact tick where that length
+//!   has been played.
 //!
 //! # Limits of this version
 //!
@@ -142,6 +145,7 @@ mod config;
 mod error;
 mod event;
 mod flat;
+mod follow;
 mod geometry;
 mod lanegen;
 mod math;
@@ -160,6 +164,7 @@ pub use error::{
     Cap, CompileError, ConfigError, DecodeError, LaunchError, TimelineError, TransportError,
 };
 pub use event::{Body, Cause, Compiled, Event, Plan, Ramp, SourceFrame, SourcePos, TransportMark};
+pub use follow::{Follower, Play, Step, Then};
 pub use model::{
     AudioId, AudioSource, Clip, Curve, Generation, Lane, LaneId, LaneKind, LoopRange, Note, NoteId,
     ParamId, Point, Region, RegionId, Scene, SceneId, Slot, Source, Timeline, Window,

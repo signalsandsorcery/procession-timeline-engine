@@ -354,6 +354,8 @@ pub enum LaunchError {
         /// The missing clip.
         clip: RegionId,
     },
+    /// A [`crate::Follower`] has no step at this index.
+    UnknownStep(usize),
     /// Scheduling would exceed [`crate::Caps::pending_launches`].
     TooManyPending,
     /// No boundary of the grid lies within [`crate::MAX_TICKS`].
@@ -366,6 +368,7 @@ impl fmt::Display for LaunchError {
             LaunchError::UnknownScene(id) => write!(f, "unknown scene {id:?}"),
             LaunchError::UnknownLane(id) => write!(f, "unknown lane {id:?}"),
             LaunchError::UnknownClip { lane, clip } => write!(f, "{lane:?} has no clip {clip:?}"),
+            LaunchError::UnknownStep(i) => write!(f, "the follower has no step {i}"),
             LaunchError::TooManyPending => f.write_str("too many pending launches"),
             LaunchError::NoBoundary => f.write_str("no grid boundary within range"),
         }

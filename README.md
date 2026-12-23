@@ -10,7 +10,7 @@ audio. It is part of
 components its apps are built from. It works on its own in your application.
 
 **Status: In progress. The engine, [`procession`](crates/procession), is here: regions, notes, automation, loops,
-seeks, tempo changes and quantised launches. Follow rules for what plays after a clip are planned.**
+seeks, tempo changes, quantised launches, and follow rules for what plays after a clip or scene.**
 
 **Documentation:** [signalsandsorcery.com/components/procession-timeline-engine](https://signalsandsorcery.com/components/procession-timeline-engine/) · [all components](https://signalsandsorcery.com/components/) · [for agents](https://signalsandsorcery.com/#for-agents) · [llms.txt](https://signalsandsorcery.com/llms.txt)
 
@@ -30,7 +30,7 @@ there is a layer of careful timing work. Procession is that layer.
 - **Loops, seeks and tempo changes.** A block that crosses a loop end, a seek or a tempo change is split at the right
   sample, so nothing drifts.
 - **The conductor.** Quantised launching of clips and scenes: a launch requested now takes effect on the next bar,
-  beat or grid line. Follow rules for what plays after are planned.
+  beat or grid line. Follow rules say what plays after it.
 
 Its input is a **compact playback description**: regions, notes, curves and launch rules. That is much smaller than a
 full project, so a simple stem player, a game's music system or a sequencer can use Procession without any session
@@ -47,6 +47,9 @@ model at all.
 - **Chase.** A seek reports the notes, regions and parameters held at the new position, flagged, and chase always
   equals what playback would have played.
 - **Quantised launches** on the next beat, bar or `n` bars, counted from the last meter change.
+- **Follow rules:** a `Follower` plays a list of clips or scenes. Each has a length and a rule: next, previous, first,
+  last, again, any other, a given one, stop, or play on. The next one starts on the exact tick, through tempo changes,
+  seeks and loops. `cargo run -p procession --example follow` shows two scenes taking turns.
 - **Musical time from [Orrery](https://github.com/signalsandsorcery/orrery-musical-time).** The sequencer reads a `TimeMap`
   trait. It is implemented for `orrery_time::TempoMap`, and by `TestMap` for tests.
 - **An optional audio-side `Player`** that takes the events through a byte queue and calls back with each event's

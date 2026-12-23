@@ -60,17 +60,19 @@
 //!   previous edit.
 //! - The buffer is kept for reuse.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use crate::config::Config;
 use crate::error::{CompileError, ConfigError, LaunchError, TimelineError, TransportError};
 use crate::event::{Body, Cause, Compiled, Event, Plan, TransportMark};
 use crate::flat::Flat;
+use crate::follow::{Play, Watched};
 use crate::lanegen::{Gens, Stop};
 use crate::model::{Generation, LaneId, LoopRange, RegionId, SceneId, Timeline};
 use crate::schedule::{self, Bound, Launch, Schedule};
 use crate::snapshot::{Burst, BurstSpec, Chase, LaneMode, Snapshot, View};
-use crate::time::{Frame, Quantise, Ticks, TimeMap};
+use crate::time::{Frame, MAX_TICKS, Quantise, Ticks, TimeMap};
 use crate::transport::{self, Position, Segment};
 
 /// Room for events the generators produce while being repositioned, which are discarded.
@@ -612,7 +614,8 @@ impl<M: TimeMap> Sequencer<M> {
     /// Stops the transport at frame `at`. Does nothing while stopped.
     ///
     /// Every note is ended and every region stopped. Clip lanes return to their
-    /// arrangement. Launches not yet passed wait for the next play.
+    /// arrangement. Launches not yet passed wait for the next play; a [`crate::Follower`]'s
+    /// next step is dropped.
     ///
     /// # Errors
     ///
@@ -627,11 +630,14 @@ impl<M: TimeMap> Sequencer<M> {
         t.playing = None;
         t.rest = p.tick;
         t.elapsed = p.elapsed();
-        for l in &mut self.launches.list {
+        self.launches.list.retain_mut(|l| {
             if !l.done && !l.folded && l.at.is_some_and(|b| b.frame >= x) {
                 l.at = None;
+                // The clip a follow comes after has stopped.
+                return !l.pinned;
             }
-        }
+            true
+        });
         let flags = Flags {
             transport: true,
             discontinuity: true,
@@ -987,6 +993,10 @@ impl<M: TimeMap> Sequencer<M> {
             if l.done || l.folded || !pick(l) {
                 return true;
             }
+            if l.pinned {
+                l.at = l.at.map(|b| Bound::of(&seg.at_elapsed(map, b.elapsed)));
+                return l.at.is_some();
+            }
             match schedule::quantise(seg, map, l.quantise, from, true) {
                 Ok(p) => {
                     l.at = Some(Bound::of(&p));
@@ -1043,15 +1053,30 @@ impl<M: TimeMap> Sequencer<M> {
                 Some(Bound::of(&g))
             }
         };
+        self.place(batch, quantise, at, earliest, false)
+    }
+
+    /// Puts a batch at a known boundary, not before `earliest`.
+    fn place(
+        &mut self,
+        batch: Batch,
+        quantise: Quantise,
+        at: Option<Bound>,
+        earliest: Frame,
+        pinned: bool,
+    ) -> Result<Launched, LaunchError> {
         let flat = &self.flats[self.latest.flat];
         let n = batch_len(flat, &batch);
-        let cancelled = self
+        // Counted here, dropped below once nothing can fail.
+        let gone = self
             .launches
             .list
             .iter()
-            .filter(|l| cancels(l, at) && in_batch(flat, &batch, l.lane))
+            .filter(|l| {
+                (cancels(l, at) && in_batch(flat, &batch, l.lane)) || self.is_past(l, earliest)
+            })
             .count();
-        if self.launches.list.len() - cancelled + n > self.launches.cap() {
+        if self.launches.list.len() - gone + n > self.launches.cap() {
             return Err(LaunchError::TooManyPending);
         }
 
@@ -1071,6 +1096,8 @@ impl<M: TimeMap> Sequencer<M> {
                 action,
                 quantise,
                 at,
+                pinned,
+                watched: false,
                 done: false,
                 folded: false,
             });
@@ -1081,6 +1108,145 @@ impl<M: TimeMap> Sequencer<M> {
             retracted_from: retracted,
             generation: Generation(self.generation),
         })
+    }
+
+    // ───────────────────────── follow rules ─────────────────────────
+
+    /// Launches a step as the application would, and keeps its launches for the follower.
+    pub(crate) fn launch_watched(
+        &mut self,
+        play: &Play,
+        request: Request,
+    ) -> Result<(Launched, Range<u64>), LaunchError> {
+        let first = self.next_seq;
+        let launched = match *play {
+            Play::Scene(scene) => self.launch_scene(scene, request),
+            Play::Clip {
+                lane,
+                clip,
+                quantise,
+            } => self.launch_clip(lane, clip, quantise, request),
+        }?;
+        Ok((launched, self.watch(first)))
+    }
+
+    /// Launches a step, or stops its lanes, at `due` elapsed ticks, or at `earliest` if that
+    /// is later.
+    pub(crate) fn follow_at(
+        &mut self,
+        play: &Play,
+        stop: bool,
+        due: Ticks,
+        earliest: Frame,
+    ) -> Result<(Launched, Range<u64>), LaunchError> {
+        let flat = &self.flats[self.latest.flat];
+        let batch = match *play {
+            Play::Scene(scene) => Batch::Scene {
+                index: flat
+                    .find_scene(scene)
+                    .ok_or(LaunchError::UnknownScene(scene))?,
+                stop,
+            },
+            Play::Clip { lane, clip, .. } => {
+                let index = flat.find_lane(lane).ok_or(LaunchError::UnknownLane(lane))?;
+                if stop {
+                    Batch::One(lane, LaunchAction::Stop)
+                } else if flat.find_clip(index, clip).is_some() {
+                    Batch::One(lane, LaunchAction::Play(clip))
+                } else {
+                    return Err(LaunchError::UnknownClip { lane, clip });
+                }
+            }
+        };
+        let earliest = earliest.max(self.stamp);
+        let seg = self
+            .latest
+            .transport
+            .playing
+            .ok_or(LaunchError::NoBoundary)?;
+        let map = &*self.latest.map;
+        let exact = seg.at_elapsed(map, due);
+        let soonest = seg.snap(map, earliest);
+        let pos = if exact.elapsed() < soonest.elapsed() {
+            soonest
+        } else {
+            exact
+        };
+        if pos.tick > MAX_TICKS {
+            return Err(LaunchError::NoBoundary);
+        }
+        let first = self.next_seq;
+        let at = Some(Bound::of(&pos));
+        let launched = self.place(batch, Quantise::Immediate, at, earliest, true)?;
+        Ok((launched, self.watch(first)))
+    }
+
+    fn watch(&mut self, first: u64) -> Range<u64> {
+        let range = first..self.next_seq;
+        for l in &mut self.launches.list {
+            l.watched |= range.contains(&l.seq);
+        }
+        range
+    }
+
+    /// Lets go of launches a follower waited for.
+    pub(crate) fn unwatch(&mut self, range: &Range<u64>) {
+        for l in &mut self.launches.list {
+            l.watched &= !range.contains(&l.seq);
+        }
+    }
+
+    /// What became of a follower's launches, when no change can come before `earliest`.
+    pub(crate) fn watched(&self, range: &Range<u64>, earliest: Frame) -> Watched {
+        let list = &self.launches.list;
+        let mut mine = list.iter().filter(|l| range.contains(&l.seq)).peekable();
+        let Some(first) = mine.peek() else {
+            return Watched::Replaced;
+        };
+        let Some(at) = first.at else {
+            return Watched::Waiting;
+        };
+        if at.frame >= earliest.max(self.stamp) {
+            return Watched::Waiting;
+        }
+        // The transport stopped after it, and so did its clips.
+        let stopped = at.elapsed < self.latest.transport.elapsed;
+        let replaced = mine.all(|l| list.iter().any(|o| o.lane == l.lane && o.seq >= range.end));
+        if stopped || replaced {
+            Watched::Replaced
+        } else {
+            Watched::Started(at.elapsed)
+        }
+    }
+
+    /// Withdraws those of a follower's launches that `newer`, just placed, comes before.
+    pub(crate) fn withdraw_after(&mut self, range: &Range<u64>, newer: &Range<u64>) {
+        let newer = self.launches.list.iter().find(|l| newer.contains(&l.seq));
+        if let Some(at) = newer.map(|l| l.at) {
+            // Placing it took compiling back to its frame, so none of these is applied.
+            self.launches
+                .list
+                .retain(|l| !(range.contains(&l.seq) && cancels(l, at)));
+        }
+        self.unwatch(range);
+    }
+
+    /// Withdraws a follower's launches that wait or lie at or after `earliest`.
+    pub(crate) fn withdraw(&mut self, range: &Range<u64>, earliest: Frame) {
+        let earliest = earliest.max(self.stamp);
+        self.unwatch(range);
+        let goes = |l: &Launch| {
+            range.contains(&l.seq) && !l.folded && l.at.is_none_or(|b| b.frame >= earliest)
+        };
+        let Some(at) = self.launches.list.iter().find(|l| goes(l)).map(|l| l.at) else {
+            return;
+        };
+        self.stamp = earliest;
+        self.fold(earliest);
+        if let Some(b) = at {
+            self.retract_to(b.frame);
+        }
+        self.launches.list.retain(|l| !goes(l));
     }
 
     // ───────────────────────── base, journal and buffers ─────────────────────────
@@ -1121,12 +1287,18 @@ impl<M: TimeMap> Sequencer<M> {
         }
     }
 
+    /// Whether a stamp at `stamp` drops this launch: compiling has applied it, no follower
+    /// waits for it, and it is about one margin behind.
+    fn is_past(&self, l: &Launch, stamp: Frame) -> bool {
+        let behind = stamp.saturating_sub(self.config.margin);
+        (l.done || l.folded) && !l.watched && l.at.is_some_and(|b| b.frame < behind)
+    }
+
     /// Drops folded launches about one margin behind the stamp.
     fn forget(&mut self) {
-        let behind = self.stamp.saturating_sub(self.config.margin);
-        self.launches
-            .list
-            .retain(|l| !(l.folded && l.at.is_some_and(|b| b.frame < behind)));
+        let mut list = std::mem::take(&mut self.launches.list);
+        list.retain(|l| !(l.folded && self.is_past(l, self.stamp)));
+        self.launches.list = list;
     }
 
     /// Marks every timeline buffer no state refers to as free.
