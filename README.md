@@ -22,15 +22,15 @@ ecosystem. [Studio](https://github.com/signalsandsorcery/studio) is the desktop 
 Between "the project says this clip starts at bar 9" and "the sampler starts this voice at frame 37 of this block"
 there is a layer of careful timing work. Procession is that layer.
 
-- **Regions.** Which audio regions overlap a block, at which sample offset each starts and stops, and where its fades
-  fall.
+- **Regions.** Which audio regions overlap a block, and at which sample offset each starts and
+  stops.
 - **Notes.** Which MIDI notes start and end in a block, at exact offsets, including notes already sounding when
   playback starts or jumps.
 - **Automation.** Curve values at block and sub-block resolution, delivered as timed parameter changes.
 - **Loops, seeks and tempo changes.** A block that crosses a loop end, a seek or a tempo change is split at the right
   sample, so nothing drifts.
 - **The conductor.** Quantised launching of clips and scenes: a launch requested now takes effect on the next bar,
-  beat or grid line, with follow rules for what plays after.
+  beat or grid line. Follow rules for what plays after are planned.
 
 Its input is a **compact playback description**: regions, notes, curves and launch rules. That is much smaller than a
 full project, so a simple stem player, a game's music system or a sequencer can use Procession without any session
@@ -182,15 +182,15 @@ replaced by another crate or by your own code.
 | [Runecraft](https://signalsandsorcery.com/components/runecraft-audio-core/) | [runecraft-audio-core](https://github.com/signalsandsorcery/runecraft-audio-core) | Shared contracts, realtime safety, process isolation and realtime-safe logging: the floor every other component stands on |
 | [Orrery](https://signalsandsorcery.com/components/orrery-musical-time/) | [orrery-musical-time](https://github.com/signalsandsorcery/orrery-musical-time) | Tempo and meter, transports, bar, beat and sample maths, timed MIDI |
 | [Summoner](https://signalsandsorcery.com/components/summoner-plugin-host/) | [summoner-plugin-host](https://github.com/signalsandsorcery/summoner-plugin-host) | Out-of-process VST3 and Audio Unit plugin hosting with crash isolation |
-| [Aethergate](https://signalsandsorcery.com/components/aethergate-audio-platform/) | [aethergate-audio-platform](https://github.com/signalsandsorcery/aethergate-audio-platform) | Audio devices (cpal, CoreAudio, a fake device for tests) and shared-memory meters |
-| [Leyline](https://signalsandsorcery.com/components/leyline-audio-graph/) | [leyline-audio-graph](https://github.com/signalsandsorcery/leyline-audio-graph) | A realtime audio graph with delay compensation, and a compiler from an edit model to a graph |
-| [Cantrips](https://signalsandsorcery.com/components/cantrips-audio-dsp/) | [cantrips-audio-dsp](https://github.com/signalsandsorcery/cantrips-audio-dsp) | Built-in mixer DSP: sampler, fader, pan, meters, compressor |
+| [Aethergate](https://signalsandsorcery.com/components/aethergate-audio-platform/) | [aethergate-audio-platform](https://github.com/signalsandsorcery/aethergate-audio-platform) | Audio devices: CoreAudio, cpal, WASAPI and simulated devices (shared-memory meters planned) |
+| [Leyline](https://signalsandsorcery.com/components/leyline-audio-graph/) | [leyline-audio-graph](https://github.com/signalsandsorcery/leyline-audio-graph) | A realtime audio graph with delay compensation and frame-timed events |
+| [Cantrips](https://signalsandsorcery.com/components/cantrips-audio-dsp/) | [cantrips-audio-dsp](https://github.com/signalsandsorcery/cantrips-audio-dsp) | Mixer DSP: sampler, gain, pan, meters, compressor, limiter |
 | [Scriptorium](https://signalsandsorcery.com/components/scriptorium-audio-media/) | [scriptorium-audio-media](https://github.com/signalsandsorcery/scriptorium-audio-media) | Decode and encode, a sample store, streaming voices, crash-safe recording |
-| [Tapestry](https://signalsandsorcery.com/components/tapestry-session-model/) | [tapestry-session-model](https://github.com/signalsandsorcery/tapestry-session-model) | Tracks, clips, lanes and scenes; edits with undo; a crash-safe project store |
+| [Tapestry](https://signalsandsorcery.com/components/tapestry-session-model/) | [tapestry-session-model](https://github.com/signalsandsorcery/tapestry-session-model) | A crash-safe project store (tracks, clips, scenes and undo planned) |
 | [Procession](https://signalsandsorcery.com/components/procession-timeline-engine/) | [procession-timeline-engine](https://github.com/signalsandsorcery/procession-timeline-engine) | What plays in each block: regions, notes, automation, launches |
 | [Grimoire](https://signalsandsorcery.com/components/grimoire-daw-engine/) | [grimoire-daw-engine](https://github.com/signalsandsorcery/grimoire-daw-engine) | The assembled engine and its headless JSON-RPC protocol |
-| [Familiar](https://signalsandsorcery.com/components/familiar-plugin-sdk/) | [familiar-plugin-sdk](https://github.com/signalsandsorcery/familiar-plugin-sdk) | An SDK for plugins and panels that extend a Signals & Sorcery engine |
-| [Glyphwork](https://signalsandsorcery.com/components/glyphwork-audio-ui/) | [glyphwork-audio-ui](https://github.com/signalsandsorcery/glyphwork-audio-ui) | Audio UI widgets: meters, knobs, faders, waveforms |
+| [Familiar](https://signalsandsorcery.com/components/familiar-plugin-sdk/) | [familiar-plugin-sdk](https://github.com/signalsandsorcery/familiar-plugin-sdk) | Early extension SDK: a processor ABI and panel permission checks (panel API planned) |
+| [Glyphwork](https://signalsandsorcery.com/components/glyphwork-audio-ui/) | [glyphwork-audio-ui](https://github.com/signalsandsorcery/glyphwork-audio-ui) | Audio UI helpers in TypeScript (widgets planned) |
 
 The interactive side has its own repositories.
 [Wayfinder](https://github.com/signalsandsorcery/wayfinder-interactive-music) chooses and times the change from one
