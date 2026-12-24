@@ -31,7 +31,7 @@ there is a layer of careful timing work. Procession is that layer.
 - **Loops, seeks and tempo changes.** A block that crosses a loop end, a seek or a tempo change is split at the right
   sample, so nothing drifts.
 - **The conductor.** Quantised launching of clips and scenes: a launch requested now takes effect on the next bar,
-  beat or grid line. Follow rules say what plays after it.
+  beat or grid line. Follow rules (from 0.2.0) say what plays after it.
 
 Its input is a **compact playback description**: regions, notes, curves and launch rules. That is much smaller than a
 full project, so a simple stem player, a game's music system or a sequencer can use Procession without any session
@@ -48,7 +48,7 @@ model at all.
 - **Chase.** A seek reports the notes, regions and parameters held at the new position, flagged, and chase always
   equals what playback would have played.
 - **Quantised launches** on the next beat, bar or `n` bars, counted from the last meter change.
-- **Follow rules:** a `Follower` plays a list of clips or scenes. Each has a length and a rule: next, previous, first,
+- **Follow rules (from 0.2.0):** a `Follower` plays a list of clips or scenes. Each has a length and a rule: next, previous, first,
   last, again, any other, a given one, stop, or play on. The next one starts on the exact tick, through tempo changes,
   seeks and loops. `cargo run -p procession --example follow` shows two scenes taking turns.
 - **Musical time from [Orrery](https://github.com/signalsandsorcery/orrery-musical-time).** The sequencer reads a `TimeMap`
@@ -59,14 +59,18 @@ model at all.
 
 ## How to use it
 
+You need [Rust](https://rustup.rs) 1.99.1 or later. On Windows, its installer also offers the C++ build tools that it needs. On a new Linux
+machine, also install a C linker (`sudo apt install build-essential` on Ubuntu). Then, in your project's folder (`cargo new my-app` makes one):
+
 ```sh
-cargo add procession --git https://github.com/signalsandsorcery/procession-timeline-engine
+cargo add procession orrery-time
 ```
 
-Releases are on [crates.io](https://crates.io/crates/procession): `cargo add procession`. This page describes the main branch, which can be ahead of the
-published version.
+`orrery-time` makes the tempo map. Both are on crates.io ([procession](https://crates.io/crates/procession), [orrery-time](https://crates.io/crates/orrery-time)). This page describes the main branch: "from 0.2.0" marks what
+0.1.0 does not have yet. To follow the main branch, add `--git https://github.com/signalsandsorcery/procession-timeline-engine`
+to a `cargo add procession` of its own.
 
-`cargo run -p procession --example basic` plays eight notes over four beats:
+This whole `src/main.rs` plays eight notes over four beats. From a clone, `cargo run -p procession --example basic` runs it:
 
 ```rust
 //! Plays eight notes over four beats and prints each event with its block offset.
@@ -141,6 +145,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+A note's velocity is a whole number up to 65,535. Where a sampler wants 0 to 1, as Cantrips' does, divide by that. Both
+crates have a `Note` and a `NoteId`, so give one of them another name: `use cantrips::sampler::Note as Voice;`.
+
 ## Design principles
 
 - **Sample-accurate.** Every event carries an offset inside its block. Edge cases (a region starting on the last
@@ -158,8 +165,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 Procession is in the "musical structure" row of Signals & Sorcery, beside
 [Tapestry](https://github.com/signalsandsorcery/tapestry-session-model). It depends on
-[Orrery](https://github.com/signalsandsorcery/orrery-musical-time) for tempo maps and transports and on
-[Runecraft](https://github.com/signalsandsorcery/runecraft-audio-core). Its events drive the players in
+[Orrery](https://github.com/signalsandsorcery/orrery-musical-time) for tempo maps, and on nothing else. Its events drive the players in
 [Leyline](https://github.com/signalsandsorcery/leyline-audio-graph)'s graph and the sources in
 [Scriptorium](https://github.com/signalsandsorcery/scriptorium-audio-media). Above it,
 [Grimoire](https://github.com/signalsandsorcery/grimoire-daw-engine) builds the playback description from a Tapestry project
