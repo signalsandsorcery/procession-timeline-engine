@@ -62,6 +62,9 @@ model at all.
 cargo add procession --git https://github.com/signalsandsorcery/procession-timeline-engine
 ```
 
+Releases are on [crates.io](https://crates.io/crates/procession): `cargo add procession`. This page describes the main branch, which can be ahead of the
+published version.
+
 `cargo run -p procession --example basic` plays eight notes over four beats:
 
 ```rust
