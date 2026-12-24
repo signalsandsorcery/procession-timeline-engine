@@ -10,7 +10,7 @@ checksum = "24cfaaa23468b481bff7b0040132e487af51473f7cb91b5470e1032d7656b6e8"
 
 [[package]]
 name = "procession"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "orrery-time",
 ]
