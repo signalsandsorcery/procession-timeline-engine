@@ -57,6 +57,11 @@ model at all.
   offset in the block.
 - **Fast:** a dense second of 200,000 events compiles in about 13 ms on an Intel Core i7-7700.
 
+### Current scope & limits
+
+- **Fixed capacities:** everything is pre-allocated from `Caps` when a `Sequencer` is created. Use `Caps::fitting_with_headroom` when planning live edits; exceeding a capacity returns `TooMany` and requires creating a new sequencer.
+- **Note model:** `Note` currently carries `(id, start, dur, pitch, velocity)` without MIDI channel, CC or MPE fields, and overlapping notes on one lane are trimmed at region and loop boundaries.
+
 ## How to use it
 
 You need [Rust](https://rustup.rs) 1.99.1 or later. On Windows, its installer also offers the C++ build tools that it needs. On a new Linux
